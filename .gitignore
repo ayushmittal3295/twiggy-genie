@@ -1,0 +1,25 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+
+# testing & eval outputs
+/coverage
+/evals/results/latest.local.json
+
+# env
+.env
+.env*.local
+
+# debug
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# misc
+.DS_Store
+*.pem
