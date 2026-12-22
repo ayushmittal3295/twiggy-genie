@@ -1,7 +1,10 @@
 # Twiggy Genie — Order Food Over MCP
 
 AI-native food ordering platform built for **India AI Open Round 2 (AI Engineer · Build)**.  
-Includes a seeded commerce backend (**120 restaurants, 3,000 dishes, 6 cities**), an authenticated **Streamable HTTP MCP server (`/mcp`)**, and **Genie** — a streaming web agent with collapsible tool-call traces, live cart sync, preference memory, and real-time SSE order tracking.
+Includes a seeded commerce backend (**120 restaurants, 3,000 dishes, 6 cities**), an authenticated **Streamable HTTP MCP server (`/mcp`)**, and **Genie** — a streaming web agent with collapsible tool-call traces, live cart sync, preference memory, real-time SSE order tracking, voice ordering, Hinglish mode, and live weather/time-of-day suggestions.
+
+- **Live App:** https://twiggy-genie-smoky.vercel.app
+- **Remote MCP Endpoint:** `https://twiggy-genie-smoky.vercel.app/mcp`
 
 ## Features Status
 
@@ -16,6 +19,9 @@ Includes a seeded commerce backend (**120 restaurants, 3,000 dishes, 6 cities**)
 | **G1** Streaming replies + readable collapsible tool-call trace | Done | `src/components/ToolCallTrace.tsx`, `src/components/GenieWorkspace.tsx` |
 | **G2** Preference memory from past orders | Done | `src/services/preferences.ts`, quick-order chip & system prompt grounding |
 | **G3** Live order tracking pushed into chat via SSE | Done | `GET /api/orders/[id]/stream`, `src/components/OrderTrackingCard.tsx` |
+| **Bonus** Voice ordering (speech in & out) | Done | Web Speech API mic + TTS (`src/lib/voice.ts`, `en-IN` / `hi-IN`) |
+| **Bonus** Hinglish mode + Hinglish quick prompts | Done | `EN / Hinglish` toggle in chat header + prompt grounding in `POST /api/chat` |
+| **Bonus** Time-of-day & live weather suggestions | Done | `GET /api/suggestions` (free keyless Open-Meteo API + IST time-slot fallback) |
 
 ## Required Contract
 

@@ -28,10 +28,14 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = (await request.json()) as { messages?: Message[] };
+    const body = (await request.json()) as {
+      messages?: Message[];
+      language?: "en" | "hinglish";
+    };
     const messages = body.messages ?? [];
+    const language = body.language === "hinglish" ? "hinglish" : "en";
     const memory = await getUserPreferenceMemory(auth.user);
-    const system = buildGenieSystemPrompt(auth.user, memory);
+    const system = buildGenieSystemPrompt(auth.user, memory, language);
     const tools = buildGenieTools(auth.user);
 
     const model = createGeminiModel(apiKey, process.env.GEMINI_MODEL || "gemini-2.5-flash");

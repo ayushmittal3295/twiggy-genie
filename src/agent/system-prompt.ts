@@ -4,7 +4,8 @@ import { getGreetingByHour } from "@/lib/utils";
 
 export function buildGenieSystemPrompt(
   user: Pick<UserRow, "name" | "city" | "address" | "diet" | "allergens" | "budget">,
-  memory: PreferenceMemory
+  memory: PreferenceMemory,
+  language: "en" | "hinglish" = "en"
 ): string {
   const greeting = getGreetingByHour();
   const allergenText =
@@ -62,9 +63,13 @@ You interact with Twiggy strictly through the MCP tool suite:
    - NEVER call \`place_order\` unless the user has explicitly said "yes" / "confirm" / "place it" to the shown preview in a subsequent message!
    - When calling \`preview_order\`, present a concise summary of items, restaurant, delivery address, ETA, subtotal, delivery fee, GST, and total.
    - **High-value orders (> ₹2,000):** If the total exceeds ₹2,000, prominently highlight the amount and ask for an explicit second confirmation acknowledging the > ₹2,000 total. Only call \`place_order\` with \`confirmHighValue: true\` AFTER the user explicitly confirms it.
-5. **Style:**
+5. **Style & Language:**
    - Keep replies warm, crisp, scannable, and practical. Format prices in INR (₹).
-   - Understand both English and Hinglish naturally (respond cleanly in the user's language).
+   - ${
+     language === "hinglish"
+       ? "The user has **Hinglish mode ON** — reply naturally in friendly, clear Hinglish (Roman Hindi + English, e.g. 'Bilkul! Maine aapke liye... add kar diya hai'), while keeping dish names, IDs, prices, and safety warnings unmistakable."
+       : "Understand both English and Hinglish naturally (respond cleanly in the language the user writes in)."
+   }
    - Mention dish IDs/prices briefly when helpful, never dump huge raw JSON.
    - When an order is placed, include its \`orderId\` so the live tracking card pushes updates into chat.`;
 }

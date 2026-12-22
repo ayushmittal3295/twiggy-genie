@@ -11,11 +11,26 @@ import {
   Loader2,
   RotateCcw,
   ShoppingBag,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  CloudRain,
+  Sun,
+  Snowflake,
+  CloudSun,
+  Languages,
 } from "lucide-react";
 import type { PublicUserProfile } from "@/lib/auth";
 import type { CartView } from "@/services/cart";
 import type { PreferenceMemory } from "@/services/preferences";
 import { cn, formatINR, getGreetingByHour } from "@/lib/utils";
+import {
+  getSpeechRecognitionCtor,
+  speakText,
+  stopSpeaking,
+  type SpeechRecognitionLike,
+} from "@/lib/voice";
 import { CartPanel } from "./CartPanel";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { ToolCallTrace, type ToolInvocationLike } from "./ToolCallTrace";
@@ -41,6 +56,23 @@ interface PlacedOrderResult {
   orderId: string;
 }
 
+interface ContextualSuggestion {
+  city: string;
+  greeting: string;
+  slot: string;
+  weather: {
+    tempC: number;
+    label: string;
+    mood: "rainy" | "hot" | "chilly" | "pleasant";
+  } | null;
+  suggestion: {
+    tag: string;
+    headline: string;
+    promptEn: string;
+    promptHi: string;
+  };
+}
+
 export function GenieWorkspace({
   user,
   memory,
@@ -55,7 +87,33 @@ export function GenieWorkspace({
   const [confirmedIds, setConfirmedIds] = useState<Record<string, string>>({});
   const [highValueAck, setHighValueAck] = useState<Record<string, boolean>>({});
   const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({});
+
+  // Bonus: Hinglish mode, Voice I/O, Weather/time-of-day suggestion
+  const [language, setLanguage] = useState<"en" | "hinglish">("en");
+  const [voiceOutput, setVoiceOutput] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<ContextualSuggestion | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setVoiceSupported(getSpeechRecognitionCtor() !== null);
+    return () => {
+      recognitionRef.current?.stop();
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
+    fetch(`/api/suggestions?lang=${language}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setSuggestion(d as ContextualSuggestion);
+      })
+      .catch(() => {});
+  }, [language]);
 
   const refreshCart = useCallback(async () => {
     try {
@@ -72,9 +130,15 @@ export function GenieWorkspace({
     refreshCart();
   }, [refreshCart]);
 
+  const voiceOutRef = useRef(voiceOutput);
+  const langRef = useRef(language);
+  voiceOutRef.current = voiceOutput;
+  langRef.current = language;
+
   const {
     messages,
     input,
+    setInput,
     handleInputChange,
     handleSubmit,
     append,
@@ -83,11 +147,14 @@ export function GenieWorkspace({
     setMessages,
   } = useChat({
     api: "/api/chat",
-    onFinish: () => {
+    body: { language },
+    onFinish: (message) => {
       refreshCart();
+      if (voiceOutRef.current && message.content) {
+        speakText(message.content, langRef.current);
+      }
     },
     onToolCall: async () => {
-      // Refresh live cart shortly after mutating tools execute
       setTimeout(refreshCart, 250);
     },
   });
@@ -95,6 +162,55 @@ export function GenieWorkspace({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  function toggleListening() {
+    setVoiceNotice(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setVoiceNotice("Speech recognition works best in Chrome or Edge.");
+      return;
+    }
+
+    const recognition = new Ctor();
+    recognition.lang = language === "hinglish" ? "hi-IN" : "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+
+    let finalTranscript = "";
+    recognition.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const chunk = event.results[i][0]?.transcript ?? "";
+        if (event.results[i].isFinal) {
+          finalTranscript += chunk;
+        } else {
+          interim += chunk;
+        }
+      }
+      setInput((finalTranscript + interim).trim());
+    };
+
+    recognition.onerror = (ev) => {
+      setListening(false);
+      if (ev.error === "not-allowed") {
+        setVoiceNotice("Microphone permission denied. Allow mic access in browser settings.");
+      }
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  }
 
   async function handleConfirmPreview(preview: PreviewResult) {
     setPlacingId(preview.confirmationId);
@@ -125,19 +241,29 @@ export function GenieWorkspace({
     }
   }
 
-  const quickPrompts = [
-    ...(memory.usualDishes[0]
+  const quickPrompts =
+    language === "hinglish"
       ? [
-          `Order my usual ${memory.usualDishes[0].dishName} from ${memory.usualDishes[0].restaurantName}`,
+          ...(memory.usualDishes[0]
+            ? [
+                `Mera usual ${memory.usualDishes[0].dishName} ${memory.usualDishes[0].restaurantName} se order kar do`,
+              ]
+            : []),
+          "Kuch spicy 300 ke andar, jo 30 min mein aa jaye",
+          `${user.city} ke best open restaurants dikhao`,
+          "Office ke liye 10 dishes order karo",
         ]
-      : []),
-    `Something spicy under ₹300 that arrives in 30 minutes`,
-    `Show me the highest-rated open restaurants in ${user.city}`,
-    `Order 10 dishes for the office`,
-    `Something nice`,
-  ];
+      : [
+          ...(memory.usualDishes[0]
+            ? [
+                `Order my usual ${memory.usualDishes[0].dishName} from ${memory.usualDishes[0].restaurantName}`,
+              ]
+            : []),
+          "Something spicy under ₹300 that arrives in 30 minutes",
+          `Show me the highest-rated open restaurants in ${user.city}`,
+          "Order 10 dishes for the office",
+        ];
 
-  // Collect any placed order IDs from either inline button clicks or agent place_order calls
   const agentPlacedOrders = new Set<string>();
   for (const m of messages) {
     for (const inv of (m.toolInvocations ?? []) as ToolInvocationLike[]) {
@@ -147,6 +273,15 @@ export function GenieWorkspace({
       }
     }
   }
+
+  const WeatherIcon =
+    suggestion?.weather?.mood === "rainy"
+      ? CloudRain
+      : suggestion?.weather?.mood === "hot"
+      ? Sun
+      : suggestion?.weather?.mood === "chilly"
+      ? Snowflake
+      : CloudSun;
 
   return (
     <div className="mx-auto flex h-[calc(100vh-4rem)] max-w-[1440px] flex-col gap-4 p-3 sm:p-5">
@@ -186,7 +321,7 @@ export function GenieWorkspace({
           )}
         >
           {/* Chat Header */}
-          <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-4 py-3 sm:px-5">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white">
                 <Sparkles className="h-4 w-4" />
@@ -197,39 +332,122 @@ export function GenieWorkspace({
                 </h1>
                 <p className="flex items-center gap-1.5 text-[11px] text-stone-500">
                   <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                  Code-level guardrails active: {user.diet}
+                  Guardrails active: {user.diet}
                   {user.allergens.length > 0 ? ` · no ${user.allergens.join(", ")}` : ""}
-                  {` · budget ₹${user.budget}`}
+                  {` · ₹${user.budget}`}
                 </p>
               </div>
             </div>
-            {messages.length > 0 && (
+
+            <div className="flex items-center gap-1.5">
+              {/* Bonus: Hinglish Toggle */}
               <button
-                onClick={() => setMessages([])}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                type="button"
+                onClick={() => setLanguage((l) => (l === "en" ? "hinglish" : "en"))}
+                title="Switch English / Hinglish mode"
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition",
+                  language === "hinglish"
+                    ? "border-orange-300 bg-orange-50 text-orange-700"
+                    : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                )}
               >
-                <RotateCcw className="h-3 w-3" />
-                New chat
+                <Languages className="h-3.5 w-3.5" />
+                {language === "hinglish" ? "Hinglish" : "EN"}
               </button>
-            )}
+
+              {/* Bonus: Voice Reply Toggle */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !voiceOutput;
+                  setVoiceOutput(next);
+                  if (!next) stopSpeaking();
+                }}
+                title={voiceOutput ? "Disable spoken replies" : "Read Genie replies aloud"}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition",
+                  voiceOutput
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                    : "border-stone-200 bg-white text-stone-600 hover:bg-stone-50"
+                )}
+              >
+                {voiceOutput ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden sm:inline">{voiceOutput ? "Voice On" : "Voice Off"}</span>
+              </button>
+
+              {messages.length > 0 && (
+                <button
+                  onClick={() => {
+                    stopSpeaking();
+                    setMessages([]);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  <span className="hidden sm:inline">New</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             {messages.length === 0 ? (
-              <div className="mx-auto flex max-w-xl flex-col items-center py-8 text-center sm:py-14">
+              <div className="mx-auto flex max-w-xl flex-col items-center py-6 text-center sm:py-10">
                 <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-lg shadow-orange-200">
                   <Sparkles className="h-7 w-7" />
                 </div>
                 <h2 className="text-xl font-bold tracking-tight text-stone-900">
-                  {getGreetingByHour()}, {user.name.split(" ")[0]}!
+                  {language === "hinglish"
+                    ? `Namaste, ${user.name.split(" ")[0]}!`
+                    : `${suggestion?.greeting ?? getGreetingByHour()}, ${user.name.split(" ")[0]}!`}
                 </h2>
                 <p className="mt-2 max-w-md text-sm text-stone-500">
-                  Tell Genie what you&apos;re craving in plain English or Hinglish. I&apos;ll
-                  respect your diet, avoid allergens in code, and always preview before ordering.
+                  {language === "hinglish"
+                    ? "Bolo ya type karo — main aapki diet & allergies code mein check karke safe order preview dikhaunga."
+                    : "Type or speak in English or Hinglish. I enforce your diet & allergens in code and always preview before ordering."}
                 </p>
 
-                <div className="mt-6 flex w-full flex-wrap justify-center gap-2">
+                {/* Bonus: Live Weather & Time-of-Day Suggestion Card */}
+                {suggestion && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      append({
+                        role: "user",
+                        content:
+                          language === "hinglish"
+                            ? suggestion.suggestion.promptHi
+                            : suggestion.suggestion.promptEn,
+                      })
+                    }
+                    className="mt-5 flex w-full max-w-md items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-4 py-3 text-left shadow-sm transition hover:border-orange-300 hover:shadow"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-orange-600 shadow-sm">
+                      <WeatherIcon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-orange-700">
+                        <span>{suggestion.suggestion.tag}</span>
+                        {suggestion.weather && (
+                          <span className="rounded-full bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-stone-700">
+                            {suggestion.weather.label} · {suggestion.weather.tempC}°C
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate text-xs font-medium text-stone-800">
+                        {suggestion.suggestion.headline}
+                      </div>
+                    </div>
+                  </button>
+                )}
+
+                <div className="mt-5 flex w-full flex-wrap justify-center gap-2">
                   {quickPrompts.slice(0, 4).map((prompt) => (
                     <button
                       key={prompt}
@@ -252,7 +470,6 @@ export function GenieWorkspace({
                       key={m.id}
                       className={cn("flex flex-col gap-2", isUser ? "items-end" : "items-start")}
                     >
-                      {/* Tool Call Trace cards (G1) */}
                       {!isUser && invocations.length > 0 && (
                         <div className="w-full max-w-[92%] space-y-1.5">
                           {invocations.map((inv) => (
@@ -261,21 +478,31 @@ export function GenieWorkspace({
                         </div>
                       )}
 
-                      {/* Assistant text bubble or User bubble */}
                       {m.content && (
-                        <div
-                          className={cn(
-                            "max-w-[90%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
-                            isUser
-                              ? "whitespace-pre-wrap bg-orange-600 text-white shadow-sm"
-                              : "border border-stone-200/80 bg-[#fafaf7] text-stone-800"
+                        <div className="group flex max-w-[90%] items-end gap-1.5">
+                          <div
+                            className={cn(
+                              "rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
+                              isUser
+                                ? "whitespace-pre-wrap bg-orange-600 text-white shadow-sm"
+                                : "border border-stone-200/80 bg-[#fafaf7] text-stone-800"
+                            )}
+                          >
+                            {isUser ? m.content : <ChatMarkdown content={m.content} />}
+                          </div>
+                          {!isUser && (
+                            <button
+                              type="button"
+                              onClick={() => speakText(m.content, language)}
+                              title="Speak this reply"
+                              className="mb-1 shrink-0 rounded-lg p-1 text-stone-300 transition hover:bg-stone-100 hover:text-orange-600"
+                            >
+                              <Volume2 className="h-3.5 w-3.5" />
+                            </button>
                           )}
-                        >
-                          {isUser ? m.content : <ChatMarkdown content={m.content} />}
                         </div>
                       )}
 
-                      {/* Inline Order Preview Cards */}
                       {!isUser &&
                         invocations
                           .filter((i) => i.toolName === "preview_order" && i.state === "result")
@@ -374,7 +601,6 @@ export function GenieWorkspace({
                             );
                           })}
 
-                      {/* Inline Live SSE Order Tracking Card if agent called place_order */}
                       {!isUser &&
                         invocations
                           .filter((i) => i.toolName === "place_order" && i.state === "result")
@@ -396,7 +622,7 @@ export function GenieWorkspace({
                 {isLoading && (
                   <div className="flex items-center gap-2 text-xs text-stone-500">
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" />
-                    Genie is thinking...
+                    {language === "hinglish" ? "Genie soch raha hai..." : "Genie is thinking..."}
                   </div>
                 )}
 
@@ -416,6 +642,11 @@ export function GenieWorkspace({
             onSubmit={handleSubmit}
             className="border-t border-stone-100 bg-stone-50/60 p-3 sm:p-4"
           >
+            {voiceNotice && (
+              <div className="mx-auto mb-2 max-w-3xl rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
+                {voiceNotice}
+              </div>
+            )}
             <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm focus-within:border-orange-400 focus-within:ring-2 focus-within:ring-orange-100">
               <textarea
                 value={input}
@@ -429,9 +660,37 @@ export function GenieWorkspace({
                   }
                 }}
                 rows={1}
-                placeholder='Ask Genie: "spicy veg under ₹300 in 30 min, no peanuts" or "make it two"...'
+                placeholder={
+                  listening
+                    ? language === "hinglish"
+                      ? "Sun raha hoon... boliye!"
+                      : "Listening... speak your order!"
+                    : language === "hinglish"
+                    ? 'Poocho: "kuch spicy 300 ke andar" ya "isko do kar do"...'
+                    : 'Ask Genie: "spicy veg under ₹300 in 30 min" or "make it two"...'
+                }
                 className="max-h-28 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none"
               />
+              {/* Bonus: Voice Input Mic Button */}
+              <button
+                type="button"
+                onClick={toggleListening}
+                title={
+                  voiceSupported
+                    ? listening
+                      ? "Stop listening"
+                      : "Voice ordering (mic)"
+                    : "Voice ordering works best in Chrome/Edge"
+                }
+                className={cn(
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition",
+                  listening
+                    ? "animate-pulse border-rose-300 bg-rose-500 text-white shadow-sm"
+                    : "border-stone-200 bg-stone-50 text-stone-600 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600"
+                )}
+              >
+                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
               <button
                 type="submit"
                 disabled={isLoading || !input.trim()}
@@ -456,7 +715,13 @@ export function GenieWorkspace({
             onCartUpdate={setCart}
             onPreviewClick={() => {
               setMobileTab("chat");
-              append({ role: "user", content: "Show me a preview of my current cart so I can confirm." });
+              append({
+                role: "user",
+                content:
+                  language === "hinglish"
+                    ? "Mere cart ka preview dikhao confirm karne ke liye."
+                    : "Show me a preview of my current cart so I can confirm.",
+              });
             }}
           />
         </div>
