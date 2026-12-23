@@ -261,7 +261,52 @@ export const chatMessages = pgTable(
   (table) => [index("chat_messages_user_idx").on(table.userId)]
 );
 
+export type GroupOrderStatus = "OPEN" | "IMPORTED" | "CLOSED";
+
+export const groupOrders = pgTable(
+  "group_orders",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull(),
+    hostUserId: text("host_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id),
+    title: text("title").notNull().default("Group Order"),
+    status: text("status").$type<GroupOrderStatus>().notNull().default("OPEN"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("group_orders_code_idx").on(table.code),
+    index("group_orders_host_idx").on(table.hostUserId),
+  ]
+);
+
+export const groupOrderItems = pgTable(
+  "group_order_items",
+  {
+    id: text("id").primaryKey(),
+    groupOrderId: text("group_order_id")
+      .notNull()
+      .references(() => groupOrders.id, { onDelete: "cascade" }),
+    participantName: text("participant_name").notNull(),
+    participantDiet: text("participant_diet").$type<DietType>().notNull().default("veg"),
+    participantAllergens: text("participant_allergens").array().notNull().default([]),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull().default(1),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("group_order_items_group_idx").on(table.groupOrderId)]
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type RestaurantRow = typeof restaurants.$inferSelect;
 export type DishRow = typeof dishes.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
+export type GroupOrderRow = typeof groupOrders.$inferSelect;

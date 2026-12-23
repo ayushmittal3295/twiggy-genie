@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Sparkles,
   Store,
+  Users,
   Package,
   Settings,
   LogOut,
@@ -24,6 +25,7 @@ const DIET_LABELS: Record<string, { label: string; cls: string }> = {
 const NAV_ITEMS = [
   { href: "/", label: "Genie Chat", icon: Sparkles },
   { href: "/browse", label: "Browse", icon: Store },
+  { href: "/group", label: "Group Order", icon: Users },
   { href: "/orders", label: "Orders", icon: Package },
   { href: "/settings", label: "MCP & Profile", icon: Settings },
 ];

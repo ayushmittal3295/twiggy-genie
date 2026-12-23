@@ -22,6 +22,7 @@ Includes a seeded commerce backend (**120 restaurants, 3,000 dishes, 6 cities**)
 | **Bonus** Voice ordering (speech in & out) | Done | Web Speech API mic + TTS (`src/lib/voice.ts`, `en-IN` / `hi-IN`) |
 | **Bonus** Hinglish mode + Hinglish quick prompts | Done | `EN / Hinglish` toggle in chat header + prompt grounding in `POST /api/chat` |
 | **Bonus** Time-of-day & live weather suggestions | Done | `GET /api/suggestions` (free keyless Open-Meteo API + IST time-slot fallback) |
+| **Bonus** Group orders via shared link | Done | `/group`, `/group/[code]`, `group_orders` tables, per-friend guardrails, bill split & host import |
 
 ## Required Contract
 
