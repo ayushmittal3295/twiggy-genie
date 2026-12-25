@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "eval": "tsx evals/run-evals.ts",
-    "eval:guardrails": "tsx evals/run-evals.ts --mode=guardrails"
+    "eval:guardrails": "tsx evals/run-evals.ts --mode=guardrails",
+    "verify:live": "node scripts/verify-live.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^1.2.19",

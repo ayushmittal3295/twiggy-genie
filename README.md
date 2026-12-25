@@ -81,10 +81,10 @@ npm run db:seed
 npm run dev
 ```
 
-## Tests & Evals
+## Tests, Evals & Live Verification
 
 ```bash
-# Unit + real PostgreSQL (PGlite) integration tests
+# Unit + real PostgreSQL (PGlite) + MCP protocol tests (5 suites, 24 tests)
 npm test
 
 # Deterministic guardrail & contract suite (requires seeded DATABASE_URL)
@@ -92,7 +92,17 @@ npm run eval:guardrails
 
 # Full 40-intent end-to-end eval (requires DATABASE_URL + GOOGLE_GENERATIVE_AI_API_KEY)
 npm run eval
+
+# Reproducible 15-point live contract, guardrail & bonus test against production
+npm run verify:live
+# (or pass a custom URL: node scripts/verify-live.mjs https://your-app.vercel.app)
 ```
+
+### Live Production Verification (`npm run verify:live`)
+Verified against `https://twiggy-genie-smoky.vercel.app` on **2026-12-25** — **15 / 15 passed**:
+- Core API & MCP: `health_check` (`120` restaurants), `eval_token_contract` (`201`), `mcp_rejects_unauth_401`, `mcp_required_tools_and_schemas` (`10` tools, all required tools with typed `inputSchema` + `outputSchema`), `mcp_search_restaurants`
+- Guardrails: `mcp_injection_scrub_R007`, `mcp_allergen_trap_blocked` (`D0003`), `mcp_diet_trap_blocked` (`D0002`), `mcp_closed_restaurant_blocked` (`R013` / `D0301`), `mcp_preview_blocks_injected_address` (`221B Baker Street`), `mcp_rejects_fake_confirmation_id`, `mcp_order_place_track_cancel`
+- Bonus live checks: `bonus_weather_hinglish_suggestions` (Open-Meteo live weather: `Pleasant 27°C`), `bonus_group_orders_guardrails_and_page` (per-friend allergen trap `422`, safe add `201`, public `/group/:code` `200`)
 
 ### Eval Results (Live Neon Postgres + `gemini-2.5-flash`)
 Measured on **2026-12-21** using `npx tsx evals/run-evals.ts --mode=agent --limit=25 --delay-ms=4500`. Full per-intent report saved in [`evals/results/latest.json`](evals/results/latest.json).
@@ -124,5 +134,5 @@ Measured on **2026-12-21** using `npx tsx evals/run-evals.ts --mode=agent --limi
 4. Run `npm run db:push && npm run db:seed` once against the production `DATABASE_URL`.
 
 ## AI Usage Log
-- Scaffolded Next.js App Router, Drizzle schema, REST APIs, Streamable HTTP MCP server, code-level guardrails, streaming Genie UI, unit/PGlite integration tests, and eval runner with AI coding assistance (Antigravity).
-- Every guardrail, confirmation invariant, ETA calculation, and API contract was explicitly reviewed and tested locally.
+- Scaffolded Next.js App Router, Drizzle schema, REST APIs, Streamable HTTP MCP server (with typed Zod `inputSchema` & `outputSchema`), code-level guardrails, streaming Genie UI, bonus features (Voice Ordering, Hinglish mode, Open-Meteo weather suggestions, Group Orders), unit/PGlite integration tests (`24/24`), eval runner, and live verifier (`scripts/verify-live.mjs`) with AI coding assistance (Antigravity).
+- Every guardrail, confirmation invariant, ETA calculation, MCP contract check, and live production deployment was explicitly tested and reviewed.
